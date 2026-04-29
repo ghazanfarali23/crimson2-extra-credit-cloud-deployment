@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crimson 2 | Extra Credit 2 — Deployment & Cognito Auth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --crimson:#A51C30;--crimson-hi:#c7243a;--navy:#090e1e;--panel:#111829;--panel2:#172035;
+  --border:#1f2d4a;--border2:#263552;--text:#dde5f8;--muted:#7488a8;--muted2:#9aaac8;
+  --accent:#4f7bff;--green:#27a76a;--amber:#f0a930;--red:#e54040;--sidebar-w:268px;
+}
+html,body{height:100%;font-family:'Inter',sans-serif;background:var(--navy);color:var(--text);overflow:hidden}
+
+#auth-gate{
+  position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(1200px 600px at 50% -20%, rgba(165,28,48,.22), transparent), var(--navy);
+  padding:1.5rem;
+}
+.auth-card{
+  width:100%;max-width:400px;background:var(--panel);border:1px solid var(--border);border-radius:16px;
+  padding:1.75rem 1.5rem 1.5rem;box-shadow:0 24px 80px rgba(0,0,0,.45);
+}
+.auth-card h1{font-size:1.05rem;font-weight:800;margin-bottom:.35rem;color:var(--text)}
+.auth-card .sub{font-size:.72rem;color:var(--muted);line-height:1.5;margin-bottom:1.1rem}
+.auth-card label{display:block;font-size:.68rem;font-weight:700;color:var(--muted2);margin-bottom:.3rem}
+.auth-card input{
+  width:100%;background:var(--navy);border:1px solid var(--border2);border-radius:9px;color:var(--text);
+  padding:.55rem .75rem;font-size:.85rem;margin-bottom:.75rem;outline:none;font-family:inherit;
+}
+.auth-card input:focus{border-color:var(--crimson)}
+.auth-card button{
+  width:100%;background:var(--crimson);color:#fff;border:none;border-radius:10px;padding:.65rem;
+  font-weight:700;font-size:.82rem;cursor:pointer;margin-top:.25rem;font-family:inherit;
+}
+.auth-card button:hover{background:var(--crimson-hi)}
+.auth-note{font-size:.65rem;color:var(--muted);margin-top:.85rem;line-height:1.55}
+.auth-note strong{color:var(--muted2)}
+.auth-err{font-size:.72rem;color:var(--red);margin-top:.6rem;display:none}
+
+#app{display:none;height:100vh;overflow:hidden}
+#app.visible{display:flex}
+
+#sidebar{
+  width:var(--sidebar-w);min-width:var(--sidebar-w);background:#080d1a;border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;z-index:10;
+}
+.sidebar-logo{padding:1.15rem 1rem 1rem;border-bottom:1px solid var(--border)}
+.logo-pill{
+  display:inline-flex;align-items:center;gap:.4rem;background:var(--crimson);color:#fff;border-radius:7px;
+  padding:.28rem .7rem;font-size:.68rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;margin-bottom:.55rem;
+}
+.sidebar-logo h2{font-size:.88rem;font-weight:700;line-height:1.35}
+.sidebar-logo p{font-size:.68rem;color:var(--muted);margin-top:.2rem}
+.sidebar-section-label{
+  padding:.9rem 1rem .3rem;font-size:.62rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+}
+.nav-item{
+  display:flex;align-items:center;gap:.65rem;padding:.6rem .9rem;cursor:pointer;border-left:3px solid transparent;
+  transition:all .18s;user-select:none;
+}
+.nav-item:hover{background:rgba(255,255,255,.04);border-left-color:rgba(165,28,48,.5)}
+.nav-item.active{background:rgba(165,28,48,.14);border-left-color:var(--crimson)}
+.nav-icon{
+  width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  font-size:.8rem;background:rgba(255,255,255,.06);flex-shrink:0;
+}
+.nav-item.active .nav-icon{background:var(--crimson);color:#fff}
+.nav-text{flex:1;min-width:0}
+.nav-title{font-size:.79rem;font-weight:600;line-height:1.25}
+.nav-sub{font-size:.65rem;color:var(--muted);margin-top:.08rem}
+.nbadge{font-size:.58rem;padding:.13rem .42rem;border-radius:9px;font-weight:700;flex-shrink:0;background:rgba(39,167,106,.18);color:var(--green)}
+.sidebar-footer{margin-top:auto;padding:.75rem 1rem;border-top:1px solid var(--border);font-size:.65rem;color:var(--muted);line-height:1.6}
+
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#topbar{
+  padding:.7rem 1.4rem;border-bottom:1px solid var(--border);background:rgba(9,14,30,.92);
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;backdrop-filter:blur(8px);flex-shrink:0;
+}
+#topbar h1{font-size:1rem;font-weight:700}
+#topbar p{font-size:.68rem;color:var(--muted);margin-top:.1rem}
+.breadcrumb{font-size:.67rem;color:var(--muted);display:flex;align-items:center;gap:.4rem;white-space:nowrap}
+.breadcrumb .sep{color:var(--border2)}
+#panel-area{flex:1;overflow-y:auto;padding:1.2rem 1.4rem 2.5rem}
+
+.panel-section{display:none;animation:fadeUp .2s ease}
+.panel-section.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+.card{
+  background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:1rem 1.15rem;margin-bottom:.9rem;
+}
+.card-hd{font-size:.82rem;font-weight:700;margin-bottom:.75rem;display:flex;align-items:center;gap:.45rem}
+
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.g32{display:grid;grid-template-columns:3fr 2fr;gap:.9rem}
+
+.tbl{width:100%;border-collapse:collapse;font-size:.78rem}
+.tbl th{
+  background:rgba(255,255,255,.03);padding:.5rem .7rem;text-align:left;font-size:.67rem;font-weight:700;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border);
+}
+.tbl td{padding:.48rem .7rem;border-bottom:1px solid rgba(31,45,74,.6)}
+.tbl tr:last-child td{border-bottom:none}
+.mono{font-family:'JetBrains Mono',monospace;font-size:.76rem}
+
+.abox{border-radius:9px;padding:.8rem 1rem;font-size:.79rem;line-height:1.65;margin-bottom:.9rem}
+.abox strong{display:block;margin-bottom:.35rem;font-size:.82rem}
+.abox.good{background:rgba(39,167,106,.1);border-left:4px solid var(--green)}
+.abox.warn{background:rgba(240,169,48,.1);border-left:4px solid var(--amber)}
+.abox.info{background:rgba(79,123,255,.1);border-left:4px solid var(--accent)}
+
+.pill{display:inline-block;border-radius:99px;padding:.2rem .65rem;font-size:.68rem;font-weight:700;margin-right:.35rem}
+.pill-green{background:rgba(39,167,106,.18);color:var(--green)}
+.pill-blue{background:rgba(79,123,255,.18);color:var(--accent)}
+.pill-amber{background:rgba(240,169,48,.18);color:var(--amber)}
+
+code, .code-inline{font-family:'JetBrains Mono',monospace;font-size:.74rem;background:rgba(255,255,255,.06);padding:.12rem .4rem;border-radius:5px}
+ul.doc{ margin:.4rem 0 .4rem 1.1rem;font-size:.79rem;line-height:1.65;color:var(--muted2)}
+ul.doc li{margin:.25rem 0}
+
+#logout-btn{
+  margin-left:.75rem;font-size:.65rem;padding:.25rem .55rem;border-radius:8px;border:1px solid var(--border2);
+  background:transparent;color:var(--muted2);cursor:pointer;font-family:inherit;
+}
+#logout-btn:hover{border-color:var(--crimson);color:var(--text)}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+@media (max-width:960px){
+  .g2,.g32{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div id="auth-gate">
+  <div class="auth-card">
+    <h1>Sign in to view deployment docs</h1>
+    <p class="sub">Extra Credit 2 — MedData AWS migration: EC2 hosting narrative and Cognito auth gate (standalone deliverable).</p>
+    <label for="auth-user">Username or email</label>
+    <input id="auth-user" type="text" autocomplete="username" placeholder="demo or Cognito username">
+    <label for="auth-pass">Password</label>
+    <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <button type="button" id="auth-submit">Sign in</button>
+    <div id="auth-err" class="auth-err"></div>
+    <p class="auth-note" id="auth-mode-note"></p>
+  </div>
+</div>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-pill">Extra Credit 2</div>
+      <h2>Cloud Deployment</h2>
+      <p>EC2 deliverable &amp; Cognito gate · Crimson 2</p>
+    </div>
+    <div class="sidebar-section-label">Documentation</div>
+    <div class="nav-item active" data-target="ec2-overview">
+      <div class="nav-icon">🖥️</div>
+      <div class="nav-text">
+        <div class="nav-title">Architecture &amp; EC2</div>
+        <div class="nav-sub">VPC, tiers, sizing</div>
+      </div>
+      <span class="nbadge">Live</span>
+    </div>
+    <div class="nav-item" data-target="ec2-runbook">
+      <div class="nav-icon">📋</div>
+      <div class="nav-text">
+        <div class="nav-title">Deployment runbook</div>
+        <div class="nav-sub">Steps, checks, rollback</div>
+      </div>
+      <span class="nbadge">Live</span>
+    </div>
+    <div class="nav-item" data-target="cognito-panel">
+      <div class="nav-icon">🔐</div>
+      <div class="nav-text">
+        <div class="nav-title">Auth &amp; Cognito</div>
+        <div class="nav-sub">Pool, client, policies</div>
+      </div>
+      <span class="nbadge">Live</span>
+    </div>
+    <div class="sidebar-footer">
+      Standalone repo for instructor review.<br>
+      Merge into <a href="https://github.com/ghazanfarali23/crimson2-capstone-dashboard" style="color:#7fa8ff" target="_blank" rel="noopener">crimson2-capstone-dashboard</a> when ready.
+    </div>
+  </aside>
+  <div id="main">
+    <div id="topbar">
+      <div>
+        <h1 id="tb-title">Architecture &amp; EC2</h1>
+        <p id="tb-sub">How MedData dashboard assets map to AWS EC2 and supporting services</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
+        <div class="breadcrumb">
+          <span style="color:#e8637a;font-weight:700">Crimson 2</span><span class="sep">›</span>
+          <span>EC2 &amp; Auth</span><span class="sep">›</span>
+          <span id="tb-panel">Overview</span>
+        </div>
+        <button type="button" id="logout-btn">Sign out</button>
+      </div>
+    </div>
+    <div id="panel-area">
+      <section id="ec2-overview" class="panel-section active">
+        <div class="g32">
+          <div>
+            <div class="abox info">
+              <strong>Deliverable summary</strong>
+              This page documents a <span class="pill pill-blue">static dashboard</span> hosted behind HTTPS, with an optional
+              <span class="pill pill-green">Amazon Cognito</span> user pool for authentication. EC2 (or another compute tier) provides
+              the runtime for serving HTML/JS or for reverse-proxying to object storage—pick the pattern that matches your course scenario.
+            </div>
+            <div class="card">
+              <div class="card-hd"><span>🧱</span> Reference architecture (course-style)</div>
+              <table class="tbl">
+                <thead><tr><th>Layer</th><th>AWS service</th><th>Role for MedData dashboard</th></tr></thead>
+                <tbody>
+                  <tr><td>Edge</td><td class="mono">CloudFront</td><td>TLS termination, caching static <code>index.html</code>, gzip/Brotli</td></tr>
+                  <tr><td>Compute</td><td class="mono">EC2 (AL2023) + Nginx</td><td>Serve static site or proxy to S3 origin; optional WAF in front</td></tr>
+                  <tr><td>Object</td><td class="mono">S3</td><td>Versioned bucket for immutable static assets; blocked public ACL if using OAI/OAC</td></tr>
+                  <tr><td>Auth</td><td class="mono">Cognito User Pool</td><td>Username/password or Hosted UI; JWT for fine-grained checks later</td></tr>
+                  <tr><td>Network</td><td class="mono">VPC + SG</td><td>EC2 in private subnet; ALB in public subnets if load-balanced</td></tr>
+                  <tr><td>Observability</td><td class="mono">CloudWatch</td><td>EC2 metrics, Nginx access logs, synthetic canaries</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card">
+              <div class="card-hd"><span>⚡</span> EC2 sizing sketch</div>
+              <p style="font-size:.8rem;color:var(--muted2);line-height:1.65;margin-bottom:.6rem">
+                For a lightweight static dashboard, a <strong>t3.small</strong> or <strong>t4g.small</strong> instance with 20Gi gp3 is usually sufficient.
+                Scale out with an Auto Scaling Group behind an Application Load Balancer if you simulate production traffic in the write-up.
+              </p>
+              <table class="tbl">
+                <thead><tr><th>Profile</th><th>Instance</th><th>Rationale</th></tr></thead>
+                <tbody>
+                  <tr><td>Lab / demo</td><td class="mono">t3.micro</td><td>Free-tier friendly; ok for spike testing only</td></tr>
+                  <tr><td>Course deliverable</td><td class="mono">t3.small</td><td>Burstable CPU for TLS + Nginx; room for log agents</td></tr>
+                  <tr><td>Team demo + metrics</td><td class="mono">t3.medium</td><td>Headroom for monitoring agents and scripted load tests</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <div class="card-hd"><span>📌</span> Security checklist</div>
+              <ul class="doc">
+                <li>Security Groups: allow <span class="mono">443</span> from internet (ALB) or CloudFront only; SSH restricted to admin CIDR or bastion.</li>
+                <li>IMDSv2 required on EC2; instance profile for S3/CloudWatch least privilege.</li>
+                <li>ACM certificate in the same region as ALB (or use CloudFront + ACM in us-east-1).</li>
+                <li>Rotate Cognito app client IDs if accidentally committed—use Amplify environment variables when possible.</li>
+              </ul>
+            </div>
+            <div class="abox good">
+              <strong>Mapping to capstone</strong>
+              This standalone mirrors the deployment story you will fold into the main dashboard repo: static UI, documented EC2 path,
+              and Cognito as the instructor-visible auth gate.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="ec2-runbook" class="panel-section">
+        <div class="card">
+          <div class="card-hd"><span>🚀</span> Deployment runbook (high level)</div>
+          <ol style="margin-left:1.1rem;font-size:.8rem;line-height:1.85;color:var(--muted2)">
+            <li><strong>Build artifact:</strong> ensure <code>index.html</code>, <code>amplify.yml</code>, and README are committed.</li>
+            <li><strong>Storage:</strong> upload to S3 bucket (versioning on) or configure Amplify Hosting from GitHub.</li>
+            <li><strong>Compute (EC2 path):</strong> launch AL2023, install Nginx, sync artifacts to <span class="mono">/var/www/html</span>, enable <span class="mono">certbot</span> or terminate TLS at ALB.</li>
+            <li><strong>Auth:</strong> create Cognito user pool + app client; set <span class="mono">USE_COGNITO = true</span> and IDs in <code>index.html</code> (or inject via CI).</li>
+            <li><strong>Verify:</strong> hit HTTPS URL, confirm gate, sign in, load all three documentation tabs.</li>
+            <li><strong>Rollback:</strong> restore prior S3 version or swap Auto Scaling Group to previous AMI / launch template revision.</li>
+          </ol>
+        </div>
+        <div class="g2">
+          <div class="abox warn">
+            <strong>Operational cautions</strong>
+            Demo mode stores a session flag in <span class="mono">sessionStorage</span> only—it is not a substitute for Cognito in production.
+            Always enable Cognito (or another IdP) for real PHI-adjacent workloads per MedData governance panels.
+          </div>
+          <div class="card">
+            <div class="card-hd"><span>📊</span> Acceptance checks</div>
+            <table class="tbl">
+              <tbody>
+                <tr><td>Auth gate blocks content</td><td><span class="pill pill-green">Required</span></td></tr>
+                <tr><td>HTTPS URL reachable</td><td><span class="pill pill-green">Required</span></td></tr>
+                <tr><td>EC2 narrative documented</td><td><span class="pill pill-green">Required</span></td></tr>
+                <tr><td>Cognito pool wired (prod)</td><td><span class="pill pill-amber">Recommended</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="cognito-panel" class="panel-section">
+        <div class="card">
+          <div class="card-hd"><span>🔐</span> Amazon Cognito integration</div>
+          <p style="font-size:.8rem;color:var(--muted2);line-height:1.65;margin-bottom:.75rem">
+            The login form calls Cognito <strong>USER_PASSWORD_AUTH</strong> when enabled. For grading without a pool, leave placeholders
+            and use the demo credentials shown on the gate screen.
+          </p>
+          <table class="tbl">
+            <thead><tr><th>Setting</th><th>Where</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><span class="mono">userPoolId</span></td><td>Top of script in <code>index.html</code></td><td>Format <span class="mono">region_uuid</span></td></tr>
+              <tr><td><span class="mono">clientId</span></td><td>Same block</td><td>Public client, no secret, ALLOW_USER_PASSWORD_AUTH</td></tr>
+              <tr><td><span class="mono">USE_COGNITO</span></td><td>Boolean in <code>index.html</code></td><td>Flip to <span class="mono">true</span> after configuring pool</td></tr>
+              <tr><td>Hosted UI (optional)</td><td>Cognito console</td><td>OAuth2/OIDC redirect URIs must match Amplify domain</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="abox info">
+          <strong>Merge reminder</strong>
+          When moving into <a href="https://github.com/ghazanfarali23/crimson2-capstone-dashboard" target="_blank" rel="noopener" style="color:#9fb7ff">crimson2-capstone-dashboard</a>,
+          hoist the auth overlay and session check ahead of the full nine-panel layout so the entire dashboard inherits the gate.
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+/* --- Cognito / demo configuration (edit for production) --- */
+const COGNITO_CONFIG = {
+  region: 'us-east-1',
+  userPoolId: 'REPLACE_ME',
+  clientId: 'REPLACE_ME'
+};
+// Set true after replacing userPoolId and clientId with real values:
+const USE_COGNITO = false;
+
+/* Demo credentials (grading when pool not wired). Also referenced in README. */
+const DEMO_USER = 'demo';
+const DEMO_PASS = 'Crimson2EC2!';
+
+const SESSION_KEY = 'crimson2_ec2_auth';
+
+const PANEL_META = {
+  'ec2-overview': { title: 'Architecture & EC2', sub: 'How MedData dashboard assets map to AWS EC2 and supporting services', breadcrumb: 'Overview' },
+  'ec2-runbook': { title: 'Deployment runbook', sub: 'Steps, checks, rollback', breadcrumb: 'Runbook' },
+  'cognito-panel': { title: 'Auth & Cognito', sub: 'User pool, app client, and merge notes', breadcrumb: 'Cognito' }
+};
+
+function cognitoConfigured() {
+  return USE_COGNITO &&
+    COGNITO_CONFIG.userPoolId &&
+    COGNITO_CONFIG.clientId &&
+    !/^REPLACE/i.test(COGNITO_CONFIG.userPoolId) &&
+    !/^REPLACE/i.test(COGNITO_CONFIG.clientId);
+}
+
+function loadCognitoSdk(cb) {
+  if (window.AmazonCognitoIdentity) return cb();
+  const s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/amazon-cognito-identity-js@6.3.12/dist/amazon-cognito-identity.min.js';
+  s.onload = () => cb();
+  s.onerror = () => cb(new Error('Failed to load Cognito SDK'));
+  document.head.appendChild(s);
+}
+
+function showApp() {
+  document.getElementById('auth-gate').style.display = 'none';
+  const app = document.getElementById('app');
+  app.classList.add('visible');
+}
+
+function persistSession() {
+  try { sessionStorage.setItem(SESSION_KEY, '1'); } catch (e) {}
+}
+
+function hasSession() {
+  try { return sessionStorage.getItem(SESSION_KEY) === '1'; } catch (e) { return false; }
+}
+
+function clearSession() {
+  try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+}
+
+function showAuthError(msg) {
+  const el = document.getElementById('auth-err');
+  el.style.display = 'block';
+  el.textContent = msg;
+}
+
+function tryDemoLogin(user, pass) {
+  if (user === DEMO_USER && pass === DEMO_PASS) {
+    persistSession();
+    showApp();
+    return true;
+  }
+  return false;
+}
+
+function tryCognitoLogin(user, pass, done) {
+  loadCognitoSdk((err) => {
+    if (err) return done(err.message);
+    const { CognitoUserPool, CognitoUser, AuthenticationDetails } = window.AmazonCognitoIdentity;
+    const pool = new CognitoUserPool({ UserPoolId: COGNITO_CONFIG.userPoolId, ClientId: COGNITO_CONFIG.clientId });
+    const authDetails = new AuthenticationDetails({ Username: user, Password: pass });
+    const cognitoUser = new CognitoUser({ Username: user, Pool: pool });
+    cognitoUser.authenticateUser(authDetails, {
+      onSuccess: () => {
+        persistSession();
+        showApp();
+        done(null);
+      },
+      onFailure: (e) => done(e.message || 'Authentication failed')
+    });
+  });
+}
+
+function updateModeNote() {
+  const note = document.getElementById('auth-mode-note');
+  if (cognitoConfigured()) {
+    note.innerHTML = '<strong>Mode:</strong> Amazon Cognito USER_PASSWORD_AUTH is <strong>enabled</strong>. Use a pool user.';
+  } else {
+    note.innerHTML = '<strong>Mode:</strong> Demo (no pool). Username <strong>' + DEMO_USER + '</strong> / password <strong>' + DEMO_PASS + '</strong>. See README to enable Cognito.';
+  }
+}
+
+function goPanel(tgt) {
+  document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.getAttribute('data-target') === tgt));
+  document.querySelectorAll('.panel-section').forEach((p) => p.classList.toggle('active', p.id === tgt));
+  const m = PANEL_META[tgt];
+  if (m) {
+    document.getElementById('tb-title').textContent = m.title;
+    document.getElementById('tb-sub').textContent = m.sub;
+    document.getElementById('tb-panel').textContent = m.breadcrumb;
+  }
+}
+
+document.querySelectorAll('.nav-item').forEach((n) => {
+  n.addEventListener('click', () => goPanel(n.getAttribute('data-target')));
+});
+
+document.getElementById('logout-btn').addEventListener('click', () => {
+  clearSession();
+  location.reload();
+});
+
+document.getElementById('auth-submit').addEventListener('click', () => {
+  document.getElementById('auth-err').style.display = 'none';
+  const user = document.getElementById('auth-user').value.trim();
+  const pass = document.getElementById('auth-pass').value;
+  if (!user || !pass) {
+    showAuthError('Enter username and password.');
+    return;
+  }
+  if (cognitoConfigured()) {
+    tryCognitoLogin(user, pass, (msg) => {
+      if (msg) showAuthError(msg);
+    });
+  } else if (!tryDemoLogin(user, pass)) {
+    showAuthError('Invalid credentials. Demo user is "' + DEMO_USER + '" with the password documented on this screen.');
+  }
+});
+
+document.getElementById('auth-pass').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('auth-submit').click();
+});
+
+updateModeNote();
+if (hasSession()) showApp();
+</script>
+</body>
+</html>
